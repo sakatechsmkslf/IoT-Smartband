@@ -1,0 +1,88 @@
+/*************************************************************
+   Program: GSR Sensor dengan ESP8266 & Blynk IoT
+*************************************************************/
+
+// ===== Konfigurasi Blynk IoT =====
+#define BLYNK_TEMPLATE_ID   "TMPL6DCovV7s4"
+#define BLYNK_TEMPLATE_NAME "xantuk smartband"
+#define BLYNK_AUTH_TOKEN    "LJOdVkR6UDOC3ATI6QPEN_Ptj8xdAjsM"
+
+#define BLYNK_PRINT Serial  // Boleh dimatikan jika tidak ingin log
+
+#include <ESP8266WiFi.h>
+#include <BlynkSimpleEsp8266.h>
+
+// ===== Konfigurasi WiFi =====
+char ssid[] = "SakaTech";
+char pass[] = "sakatechsmk";
+
+// ===== Pin Sensor GSR =====
+#define GSR_PIN A0
+
+// Rentang normal GSR (Ohm)
+const float MIN_GSR = 10000.0; // 10 kΩ
+const float MAX_GSR = 30000.0; // 30 kΩ
+
+BlynkTimer timer;
+
+// Fungsi baca GSR
+void bacaGSR() {
+  int rawGSRValue = analogRead(GSR_PIN); // Nilai ADC (0–1023)
+
+  // Hitung resistansi kulit (Ohm)
+  float skinResistance = 10e6 * (1023.0 / rawGSRValue - 1.0);
+
+  // Hitung konduktansi kulit (µS)
+  float skinConductance = 0;
+  if (skinResistance > 0) {
+    skinConductance = (1.0 / skinResistance) * 1e6;
+  }
+
+  // Kirim ke Serial Monitor
+  Serial.print(F("GSR Raw: "));
+  Serial.print(rawGSRValue);
+  Serial.print(F("  Resistance: "));
+  Serial.print(skinResistance);
+  Serial.print(F(" Ω  Conductance: "));
+  Serial.print(skinConductance);
+  Serial.println(F(" µS"));
+
+  // Kirim ke Blynk (misal Virtual Pin V0 untuk Raw Value, V1 untuk Resistance, V2 untuk Conductance)
+  Blynk.virtualWrite(V0, rawGSRValue);
+  Blynk.virtualWrite(V1, skinResistance);
+  Blynk.virtualWrite(V2, skinConductance);
+
+  // Contoh logika peringatan GSR tidak normal
+  if (skinResistance < MIN_GSR || skinResistance > MAX_GSR) {
+    Serial.println(F("⚠ GSR di luar rentang normal!"));
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(100);
+
+  Serial.println(F("Menghubungkan WiFi..."));
+  WiFi.begin(ssid, pass);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(F("."));
+  }
+  Serial.println();
+  Serial.print(F("Terhubung, IP: "));
+  Serial.println(WiFi.localIP());
+
+  // Hubungkan Blynk
+  Blynk.config(BLYNK_AUTH_TOKEN);
+  if (!Blynk.connect()) {
+    Serial.println(F("Gagal terhubung ke Blynk"));
+  }
+
+  // Jalankan bacaGSR setiap 1 detik
+  timer.setInterval(1000L, bacaGSR);
+}
+
+void loop() {
+  Blynk.run();
+  timer.run();
+}
